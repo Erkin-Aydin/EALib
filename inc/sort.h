@@ -20,8 +20,7 @@ extern "C" {
 #define EALIB_DECL_SORT(Suffix, ElemType) \
     void EALIB_CAT(insertion_sort_, Suffix)(ElemType* A, size_t n); \
     void EALIB_CAT(heapsort_, Suffix)(ElemType* A, size_t n); \
-    void EALIB_CAT(introsort_, Suffix)(ElemType* A, size_t p, size_t r, int depth_limit); \
-    void EALIB_CAT(quicksort_, Suffix)(ElemType* A, size_t n); \
+    void EALIB_CAT(block_introsort_, Suffix)(ElemType* A, size_t n); \
     void EALIB_CAT(radix_sort_, Suffix)(ElemType* A, size_t n)
 
 /* Primitives */
@@ -67,11 +66,11 @@ EALIB_DECL_SORT(recf64, struct RecF64);
     struct RecF64*: EALIB_CAT(op, recf64)  \
 )
 
-#define ea_insertion_sort(A, n) EALIB_SORT_DISPATCH((A), insertion_sort_)((A), (n))
-#define ea_heapsort(A, n)       EALIB_SORT_DISPATCH((A), heapsort_)((A), (n))
-#define ea_quicksort(A, n)      EALIB_SORT_DISPATCH((A), quicksort_)((A), (n))
-#define ea_radix_sort(A, n)     EALIB_SORT_DISPATCH((A), radix_sort_)((A), (n))
-#define ea_sort(A, n)           ea_radix_sort((A), (n))
+#define ea_insertion_sort(A, n)  EALIB_SORT_DISPATCH((A), insertion_sort_)((A), (n))
+#define ea_heapsort(A, n)        EALIB_SORT_DISPATCH((A), heapsort_)((A), (n))
+#define ea_block_introsort(A, n) EALIB_SORT_DISPATCH((A), block_introsort_)((A), (n))
+#define ea_radix_sort(A, n)      EALIB_SORT_DISPATCH((A), radix_sort_)((A), (n))
+#define ea_sort(A, n)            ea_radix_sort((A), (n))
 
 #endif /* C11 _Generic */
 

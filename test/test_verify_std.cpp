@@ -74,7 +74,7 @@ template <> struct TypeTraits<T> { \
     using DtType = struct DT_NAME##_dt; \
     static const char* name() { return #T; } \
     static void sort_radix(T* A, size_t n) { radix_sort_##SORT_SFX(A, n); } \
-    static void sort_quick(T* A, size_t n) { quicksort_##SORT_SFX(A, n); } \
+    static void sort_block_intro(T* A, size_t n) { block_introsort_##SORT_SFX(A, n); } \
     static void sort_heap(T* A, size_t n) { heapsort_##SORT_SFX(A, n); } \
     static void sort_ins(T* A, size_t n) { insertion_sort_##SORT_SFX(A, n); } \
     static HeapType* heap_init(size_t c, int m) { return heap_init_##HEAP_SFX(c, m); } \
@@ -99,7 +99,7 @@ template <> struct TypeTraits<T> { \
     using DtType = struct DT_NAME##_dt; \
     static const char* name() { return #T; } \
     static void sort_radix(T* A, size_t n) { radix_sort_##SORT_SFX(A, n); } \
-    static void sort_quick(T* A, size_t n) { quicksort_##SORT_SFX(A, n); } \
+    static void sort_block_intro(T* A, size_t n) { block_introsort_##SORT_SFX(A, n); } \
     static void sort_heap(T* A, size_t n) { heapsort_##SORT_SFX(A, n); } \
     static void sort_ins(T* A, size_t n) { insertion_sort_##SORT_SFX(A, n); } \
     static HeapType* heap_init(size_t c, int m) { return heap_init_##HEAP_SFX(c, m); } \
@@ -248,9 +248,9 @@ void verify_sort_for_type() {
             bool expect_stable = (n >= 1024) && (d != DistKind::Extremes || !std::is_floating_point_v<typename TypeTraits<T>::KeyType>);
             verify_sorted_matches_std(work, expected, expect_stable);
 
-            // 2. QUICKSORT (introsort-guarded)
+            // 2. BLOCK-INTROSORT
             work = orig;
-            TypeTraits<T>::sort_quick(work.data(), work.size());
+            TypeTraits<T>::sort_block_intro(work.data(), work.size());
             verify_sorted_matches_std(work, expected, false);
 
             // 3. HEAPSORT

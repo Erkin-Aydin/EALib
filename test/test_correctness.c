@@ -161,12 +161,12 @@ static void test_sort_module(void)
 
     uint64_t eq[200];
     for (size_t i = 0; i < 200; i++) eq[i] = 777ULL;
-    ea_quicksort(eq, 200);
+    ea_block_introsort(eq, 200);
     for (size_t i = 0; i < 200; i++) assert(eq[i] == 777ULL);
 
     uint64_t rev[200];
     for (size_t i = 0; i < 200; i++) rev[i] = 200 - i;
-    ea_quicksort(rev, 200);
+    ea_block_introsort(rev, 200);
     for (size_t i = 1; i < 200; i++) assert(rev[i - 1] <= rev[i]);
 
     for (size_t i = 0; i < 200; i++) rev[i] = 200 - i;
@@ -180,7 +180,7 @@ static void test_sort_module(void)
     free(i32);
     free(f64);
     free(rf64);
-    printf("[PASS] sort (CLRS INSERTION-SORT/HEAPSORT/QUICKSORT/RADIX-SORT + _Generic)\n");
+    printf("[PASS] sort (INSERTION-SORT/HEAPSORT/BLOCK-INTROSORT/RADIX-SORT + _Generic)\n");
 }
 
 static void test_dynamic_table_module(void)

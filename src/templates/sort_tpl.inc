@@ -200,7 +200,7 @@ static ELEM_TYPE* SORT_OP(block_partition_)(ELEM_TYPE* first, ELEM_TYPE* last)
     return pivot_pos;
 }
 
-static void SORT_OP(introsort_loop_)(ELEM_TYPE* first, ELEM_TYPE* last, int depth_limit)
+static void SORT_OP(block_introsort_loop_)(ELEM_TYPE* first, ELEM_TYPE* last, int depth_limit)
 {
     while ((size_t)(last - first) > EALIB_QS_THRESH)
     {
@@ -216,26 +216,19 @@ static void SORT_OP(introsort_loop_)(ELEM_TYPE* first, ELEM_TYPE* last, int dept
         /* Recurse on smaller half to guarantee O(log n) stack depth */
         if ((size_t)(q - first) < (size_t)(last - (q + 1)))
         {
-            SORT_OP(introsort_loop_)(first, q, depth_limit);
+            SORT_OP(block_introsort_loop_)(first, q, depth_limit);
             first = q + 1;
         }
         else
         {
-            SORT_OP(introsort_loop_)(q + 1, last, depth_limit);
+            SORT_OP(block_introsort_loop_)(q + 1, last, depth_limit);
             last = q;
         }
     }
 }
 
-/* CLRS Ch. 7: QUICKSORT(A, p, r) with BlockQuicksort + Heapsort depth guard */
-void SORT_OP(introsort_)(ELEM_TYPE* A, size_t p, size_t r, int depth_limit)
-{
-    if (r <= p) return;
-    SORT_OP(introsort_loop_)(A + p, A + r + 1, depth_limit);
-    SORT_OP(final_insertion_sort_)(A + p, A + r + 1);
-}
-
-void SORT_OP(quicksort_)(ELEM_TYPE* A, size_t n)
+/* Block-Partitioned Introsort (BlockQuicksort + Heapsort guard + Insertion Sort) */
+void SORT_OP(block_introsort_)(ELEM_TYPE* A, size_t n)
 {
     if (n < 2) return;
     if (n <= EALIB_QS_THRESH)
@@ -244,7 +237,7 @@ void SORT_OP(quicksort_)(ELEM_TYPE* A, size_t n)
         return;
     }
     int depth_limit = 2 * fast_log2(n);
-    SORT_OP(introsort_loop_)(A, A + n, depth_limit);
+    SORT_OP(block_introsort_loop_)(A, A + n, depth_limit);
     SORT_OP(final_insertion_sort_)(A, A + n);
 }
 
@@ -253,14 +246,14 @@ void SORT_OP(radix_sort_)(ELEM_TYPE* A, size_t n)
 {
     if (n < 1024)
     {
-        SORT_OP(quicksort_)(A, n);
+        SORT_OP(block_introsort_)(A, n);
         return;
     }
 
     ELEM_TYPE* B = (ELEM_TYPE*)malloc(n * sizeof(ELEM_TYPE));
     if (!B)
     {
-        SORT_OP(quicksort_)(A, n);
+        SORT_OP(block_introsort_)(A, n);
         return;
     }
 

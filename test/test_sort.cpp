@@ -127,7 +127,7 @@ void run_type_benchmark(size_t size, bool print_header = false) {
                   << std::setw(11) << "C qsort" << " | "
                   << std::setw(11) << "std::sort" << " | "
                   << std::setw(11) << "RadixSort" << " | "
-                  << std::setw(11) << "QuickSort" << " | "
+                  << std::setw(11) << "BlockIntro" << " | "
                   << std::setw(11) << "Heapsort" << " | "
                   << std::setw(11) << "Insertion" << " | "
                   << "Ranking (Fastest -> Slowest)\n";
@@ -227,24 +227,24 @@ void run_type_benchmark(size_t size, bool print_header = false) {
         if (iter >= WARMUP_RUNS) radix_total += std::chrono::duration<double, std::micro>(end_radix - start_radix).count();
         if (iter == TOTAL_RUNS - 1 && !verify_sort_output(work_array, expected_stable, size >= 1024, "RadixSort")) std::exit(1);
 
-        // 4. QUICKSORT (introsort-guarded)
+        // 4. BLOCK-INTROSORT
         std::copy(original.begin(), original.end(), work_array.begin());
-        auto start_quick = std::chrono::high_resolution_clock::now();
-        if constexpr (std::is_same_v<T, uint32_t>)      quicksort_uint32(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, int32_t>)  quicksort_int32(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, float>)    quicksort_float(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, uint64_t>) quicksort_uint64(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, int64_t>)  quicksort_int64(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, double>)   quicksort_double(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecU32>)   quicksort_recu32(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecI32>)   quicksort_reci32(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecF32>)   quicksort_recf32(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecU64>)   quicksort_recu64(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecI64>)   quicksort_reci64(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecF64>)   quicksort_recf64(work_array.data(), size);
-        auto end_quick = std::chrono::high_resolution_clock::now();
-        if (iter >= WARMUP_RUNS) quick_total += std::chrono::duration<double, std::micro>(end_quick - start_quick).count();
-        if (iter == TOTAL_RUNS - 1 && !verify_sort_output(work_array, expected_stable, false, "QuickSort")) std::exit(1);
+        auto start_intro = std::chrono::high_resolution_clock::now();
+        if constexpr (std::is_same_v<T, uint32_t>)      block_introsort_uint32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, int32_t>)  block_introsort_int32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, float>)    block_introsort_float(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, uint64_t>) block_introsort_uint64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, int64_t>)  block_introsort_int64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, double>)   block_introsort_double(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecU32>)   block_introsort_recu32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecI32>)   block_introsort_reci32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecF32>)   block_introsort_recf32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecU64>)   block_introsort_recu64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecI64>)   block_introsort_reci64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecF64>)   block_introsort_recf64(work_array.data(), size);
+        auto end_intro = std::chrono::high_resolution_clock::now();
+        if (iter >= WARMUP_RUNS) quick_total += std::chrono::duration<double, std::micro>(end_intro - start_intro).count();
+        if (iter == TOTAL_RUNS - 1 && !verify_sort_output(work_array, expected_stable, false, "BlockIntro")) std::exit(1);
 
         // 5. HEAPSORT
         std::copy(original.begin(), original.end(), work_array.begin());
@@ -298,7 +298,7 @@ void run_type_benchmark(size_t size, bool print_header = false) {
     rankings.push_back({q_us, "qsort"});
     rankings.push_back({std_us, "std"});
     rankings.push_back({radix_us, "Radix"});
-    rankings.push_back({quick_us, "Quick"});
+    rankings.push_back({quick_us, "BlockIntro"});
     rankings.push_back({heap_us, "Heap"});
     if (size <= 100000) rankings.push_back({ins_us, "Insert"});
 
