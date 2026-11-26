@@ -5,121 +5,99 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "ealib_macros.h"
 #include "record.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define BASE_DT_SIZE 8
 
-struct RecI32_dt { size_t arr_size; size_t element_cnt; int is_sorted; struct RecI32 *table; };
-struct RecI64_dt { size_t arr_size; size_t element_cnt; int is_sorted; struct RecI64 *table; };
-struct RecU32_dt { size_t arr_size; size_t element_cnt; int is_sorted; struct RecU32 *table; };
-struct RecU64_dt { size_t arr_size; size_t element_cnt; int is_sorted; struct RecU64 *table; };
-struct RecF32_dt { size_t arr_size; size_t element_cnt; int is_sorted; struct RecF32 *table; };
-struct RecF64_dt { size_t arr_size; size_t element_cnt; int is_sorted; struct RecF64 *table; };
+/* ========================================================================= *
+ * DYNAMIC TABLE DECLARATIONS (CLRS Ch. 17.4: T.table, T.num, T.size)        *
+ * ========================================================================= */
 
-struct I32_dt { size_t arr_size; size_t element_cnt; int is_sorted; int32_t *table; };
-struct I64_dt { size_t arr_size; size_t element_cnt; int is_sorted; int64_t *table; };
-struct U32_dt { size_t arr_size; size_t element_cnt; int is_sorted; uint32_t *table; };
-struct U64_dt { size_t arr_size; size_t element_cnt; int is_sorted; uint64_t *table; };
-struct F32_dt { size_t arr_size; size_t element_cnt; int is_sorted; float *table; };
-struct F64_dt { size_t arr_size; size_t element_cnt; int is_sorted; double *table; };
+#define EALIB_DECL_DT(Name, ElemType, KeyType, InsertParam) \
+    struct EALIB_CAT(Name, _dt) { \
+        size_t size; \
+        size_t num; \
+        int is_sorted; \
+        ElemType *table; \
+    }; \
+    void EALIB_CAT(table_init_, Name)(struct EALIB_CAT(Name, _dt) **T); \
+    void EALIB_CAT(table_insert_, Name)(struct EALIB_CAT(Name, _dt) *T, InsertParam); \
+    void EALIB_CAT(table_delete_, Name)(struct EALIB_CAT(Name, _dt) *T, ElemType *deleted_data); \
+    int  EALIB_CAT(table_linear_search_, Name)(struct EALIB_CAT(Name, _dt) *T, KeyType key, size_t *position); \
+    int  EALIB_CAT(table_binary_search_, Name)(struct EALIB_CAT(Name, _dt) *T, KeyType key, size_t *position); \
+    void EALIB_CAT(table_free_, Name)(struct EALIB_CAT(Name, _dt) **T)
 
+/* Records */
+EALIB_DECL_DT(RecI32, struct RecI32, int32_t,  const struct RecI32 *x);
+EALIB_DECL_DT(RecI64, struct RecI64, int64_t,  const struct RecI64 *x);
+EALIB_DECL_DT(RecU32, struct RecU32, uint32_t, const struct RecU32 *x);
+EALIB_DECL_DT(RecU64, struct RecU64, uint64_t, const struct RecU64 *x);
+EALIB_DECL_DT(RecF32, struct RecF32, float,    const struct RecF32 *x);
+EALIB_DECL_DT(RecF64, struct RecF64, double,   const struct RecF64 *x);
 
+/* Primitives */
+EALIB_DECL_DT(I32, int32_t,  int32_t,  int32_t x);
+EALIB_DECL_DT(I64, int64_t,  int64_t,  int64_t x);
+EALIB_DECL_DT(U32, uint32_t, uint32_t, uint32_t x);
+EALIB_DECL_DT(U64, uint64_t, uint64_t, uint64_t x);
+EALIB_DECL_DT(F32, float,    float,    float x);
+EALIB_DECL_DT(F64, double,   double,   double x);
 
-void init_RecI32_dt(struct RecI32_dt **table_ptr);
-void init_RecI64_dt(struct RecI64_dt **table_ptr);
-void init_RecU32_dt(struct RecU32_dt **table_ptr);
-void init_RecU64_dt(struct RecU64_dt **table_ptr);
-void init_RecF32_dt(struct RecF32_dt **table_ptr);
-void init_RecF64_dt(struct RecF64_dt **table_ptr);
+#undef EALIB_DECL_DT
 
-void insert_RecI32_dt(struct RecI32_dt *table, struct RecI32 *rec);
-void insert_RecI64_dt(struct RecI64_dt *table, struct RecI64 *rec);
-void insert_RecU32_dt(struct RecU32_dt *table, struct RecU32 *rec);
-void insert_RecU64_dt(struct RecU64_dt *table, struct RecU64 *rec);
-void insert_RecF32_dt(struct RecF32_dt *table, struct RecF32 *rec);
-void insert_RecF64_dt(struct RecF64_dt *table, struct RecF64 *rec);
+#ifdef __cplusplus
+}
+#endif
 
-void delete_RecI32_dt(struct RecI32_dt *table, struct RecI32 *deleted_data);
-void delete_RecI64_dt(struct RecI64_dt *table, struct RecI64 *deleted_data);
-void delete_RecU32_dt(struct RecU32_dt *table, struct RecU32 *deleted_data);
-void delete_RecU64_dt(struct RecU64_dt *table, struct RecU64 *deleted_data);
-void delete_RecF32_dt(struct RecF32_dt *table, struct RecF32 *deleted_data);
-void delete_RecF64_dt(struct RecF64_dt *table, struct RecF64 *deleted_data);
+/* ========================================================================= *
+ * C11 _Generic DISPATCH (CLRS Dynamic Table Calls)                          *
+ * ========================================================================= */
 
-int linear_search_RecI32_dt(struct RecI32_dt *table, int32_t key, size_t *position);
-int binary_search_RecI32_dt(struct RecI32_dt *table, int32_t key, size_t *position);
+#if !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 
-int linear_search_RecI64_dt(struct RecI64_dt *table, int64_t key, size_t *position);
-int binary_search_RecI64_dt(struct RecI64_dt *table, int64_t key, size_t *position);
+#define EALIB_DT_PTR_DISPATCH(T, op) _Generic((T), \
+    struct RecI32_dt*: EALIB_CAT(op, RecI32), \
+    struct RecI64_dt*: EALIB_CAT(op, RecI64), \
+    struct RecU32_dt*: EALIB_CAT(op, RecU32), \
+    struct RecU64_dt*: EALIB_CAT(op, RecU64), \
+    struct RecF32_dt*: EALIB_CAT(op, RecF32), \
+    struct RecF64_dt*: EALIB_CAT(op, RecF64), \
+    struct I32_dt*:    EALIB_CAT(op, I32),    \
+    struct I64_dt*:    EALIB_CAT(op, I64),    \
+    struct U32_dt*:    EALIB_CAT(op, U32),    \
+    struct U64_dt*:    EALIB_CAT(op, U64),    \
+    struct F32_dt*:    EALIB_CAT(op, F32),    \
+    struct F64_dt*:    EALIB_CAT(op, F64)     \
+)
 
-int linear_search_RecU32_dt(struct RecU32_dt *table, uint32_t key, size_t *position);
-int binary_search_RecU32_dt(struct RecU32_dt *table, uint32_t key, size_t *position);
+#define EALIB_DT_PPTR_DISPATCH(T, op) _Generic((T), \
+    struct RecI32_dt**: EALIB_CAT(op, RecI32), \
+    struct RecI64_dt**: EALIB_CAT(op, RecI64), \
+    struct RecU32_dt**: EALIB_CAT(op, RecU32), \
+    struct RecU64_dt**: EALIB_CAT(op, RecU64), \
+    struct RecF32_dt**: EALIB_CAT(op, RecF32), \
+    struct RecF64_dt**: EALIB_CAT(op, RecF64), \
+    struct I32_dt**:    EALIB_CAT(op, I32),    \
+    struct I64_dt**:    EALIB_CAT(op, I64),    \
+    struct U32_dt**:    EALIB_CAT(op, U32),    \
+    struct U64_dt**:    EALIB_CAT(op, U64),    \
+    struct F32_dt**:    EALIB_CAT(op, F32),    \
+    struct F64_dt**:    EALIB_CAT(op, F64)     \
+)
 
-int linear_search_RecU64_dt(struct RecU64_dt *table, uint64_t key, size_t *position);
-int binary_search_RecU64_dt(struct RecU64_dt *table, uint64_t key, size_t *position);
+#define ea_table_init(T_ptr)                 EALIB_DT_PPTR_DISPATCH((T_ptr), table_init_)(T_ptr)
+#define ea_table_free(T_ptr)                 EALIB_DT_PPTR_DISPATCH((T_ptr), table_free_)(T_ptr)
+#define ea_table_insert(T, x)                EALIB_DT_PTR_DISPATCH((T), table_insert_)((T), (x))
+#define ea_table_delete(T, out)              EALIB_DT_PTR_DISPATCH((T), table_delete_)((T), (out))
+#define ea_table_linear_search(T, key, pos)  EALIB_DT_PTR_DISPATCH((T), table_linear_search_)((T), (key), (pos))
+#define ea_table_binary_search(T, key, pos)  EALIB_DT_PTR_DISPATCH((T), table_binary_search_)((T), (key), (pos))
 
-int linear_search_RecF32_dt(struct RecF32_dt *table, float key, size_t *position);
-int binary_search_RecF32_dt(struct RecF32_dt *table, float key, size_t *position);
+#endif /* C11 _Generic */
 
-int linear_search_RecF64_dt(struct RecF64_dt *table, double key, size_t *position);
-int binary_search_RecF64_dt(struct RecF64_dt *table, double key, size_t *position);
-
-
-
-
-void init_I32_dt(struct I32_dt **table_ptr);
-void insert_I32_dt(struct I32_dt *table, int32_t val);
-void delete_I32_dt(struct I32_dt *table, int32_t *deleted_data);
-int linear_search_I32_dt(struct I32_dt *table, int32_t key, size_t *position);
-int binary_search_I32_dt(struct I32_dt *table, int32_t key, size_t *position);
-
-
-void init_I64_dt(struct I64_dt **table_ptr);
-void insert_I64_dt(struct I64_dt *table, int64_t val);
-void delete_I64_dt(struct I64_dt *table, int64_t *deleted_data);
-int linear_search_I64_dt(struct I64_dt *table, int64_t key, size_t *position);
-int binary_search_I64_dt(struct I64_dt *table, int64_t key, size_t *position);
-
-
-void init_U32_dt(struct U32_dt **table_ptr);
-void insert_U32_dt(struct U32_dt *table, uint32_t val);
-void delete_U32_dt(struct U32_dt *table, uint32_t *deleted_data);
-int linear_search_U32_dt(struct U32_dt *table, uint32_t key, size_t *position);
-int binary_search_U32_dt(struct U32_dt *table, uint32_t key, size_t *position);
-
-
-void init_U64_dt(struct U64_dt **table_ptr);
-void insert_U64_dt(struct U64_dt *table, uint64_t val);
-void delete_U64_dt(struct U64_dt *table, uint64_t *deleted_data);
-int linear_search_U64_dt(struct U64_dt *table, uint64_t key, size_t *position);
-int binary_search_U64_dt(struct U64_dt *table, uint64_t key, size_t *position);
-
-
-void init_F32_dt(struct F32_dt **table_ptr);
-void insert_F32_dt(struct F32_dt *table, float val);
-void delete_F32_dt(struct F32_dt *table, float *deleted_data);
-int linear_search_F32_dt(struct F32_dt *table, float key, size_t *position);
-int binary_search_F32_dt(struct F32_dt *table, float key, size_t *position);
-
-
-void init_F64_dt(struct F64_dt **table_ptr);
-void insert_F64_dt(struct F64_dt *table, double val);
-void delete_F64_dt(struct F64_dt *table, double *deleted_data);
-int linear_search_F64_dt(struct F64_dt *table, double key, size_t *position);
-int binary_search_F64_dt(struct F64_dt *table, double key, size_t *position);
-
-void free_RecI32_dt(struct RecI32_dt **table_ptr);
-void free_RecI64_dt(struct RecI64_dt **table_ptr);
-void free_RecU32_dt(struct RecU32_dt **table_ptr);
-void free_RecU64_dt(struct RecU64_dt **table_ptr);
-void free_RecF32_dt(struct RecF32_dt **table_ptr);
-void free_RecF64_dt(struct RecF64_dt **table_ptr);
-
-void free_I32_dt(struct I32_dt **table_ptr);
-void free_I64_dt(struct I64_dt **table_ptr);
-void free_U32_dt(struct U32_dt **table_ptr);
-void free_U64_dt(struct U64_dt **table_ptr);
-void free_F32_dt(struct F32_dt **table_ptr);
-void free_F64_dt(struct F64_dt **table_ptr);
-
-#endif 
+#endif

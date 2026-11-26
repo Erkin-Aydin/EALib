@@ -4,6 +4,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define BITSET_SUCCESS 0
 #define BITSET_ALLOC_ERR 1
 #define BITSET_INPUT_ERR 2
@@ -15,24 +19,25 @@ struct bitset {
     uint64_t *arr;
 };
 
-int init_bitset(struct bitset **set, size_t univ_size);
+int bitset_init(struct bitset **S, size_t univ_size);
 
-int remove_element(struct bitset *set, size_t element_idx);
+/* CLRS Dynamic-Set Operations: INSERT(S, x), DELETE(S, x), SEARCH(S, x) */
+int bitset_insert(struct bitset *S, size_t x);
+int bitset_delete(struct bitset *S, size_t x);
+int bitset_search(const struct bitset *S, size_t x, int *found);
 
-int add_element(struct bitset *set, size_t element_idx);
+int bitset_clear(struct bitset *S);
+int bitset_cardinality(const struct bitset *S, size_t *cardinality);
 
-int is_element_in(struct bitset *set, size_t element_idx, int *is_in_return);
+/* Bulk Set Algebra: S1 cap S2, S1 cup S2, S1 \ S2 */
+int bitset_intersect(struct bitset *dest, const struct bitset *S1, const struct bitset *S2);
+int bitset_union(struct bitset *dest, const struct bitset *S1, const struct bitset *S2);
+int bitset_difference(struct bitset *dest, const struct bitset *S1, const struct bitset *S2);
 
-int clear_all(struct bitset *set);
+int bitset_free(struct bitset **S);
 
-int get_population(struct bitset *set, size_t *population_return);
-
-int bitset_intersect(struct bitset *dest, struct bitset *src1, struct bitset *src2);
-
-int bitset_union(struct bitset *dest, struct bitset *src1, struct bitset *src2);
-
-int bitset_difference(struct bitset *dest, struct bitset *src1, struct bitset *src2);
-
-int free_bitset(struct bitset **set);
+#ifdef __cplusplus
+}
+#endif
 
 #endif

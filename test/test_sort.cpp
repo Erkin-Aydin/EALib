@@ -9,12 +9,10 @@
 #include <cstdint>
 #include <string>
 
-extern "C" {
-    #include "sort.h"
-}
+#include "sort.h"
 
 // =========================================================================
-// 1. Overloads for std::sort (Structs are defined in sort.h)
+// 1. Overloads for std::sort & Verification (Structs are defined in record.h)
 // =========================================================================
 bool operator<(const RecU32& a, const RecU32& b) { return a.key < b.key; }
 bool operator<(const RecI32& a, const RecI32& b) { return a.key < b.key; }
@@ -22,6 +20,61 @@ bool operator<(const RecF32& a, const RecF32& b) { return a.key < b.key; }
 bool operator<(const RecU64& a, const RecU64& b) { return a.key < b.key; }
 bool operator<(const RecI64& a, const RecI64& b) { return a.key < b.key; }
 bool operator<(const RecF64& a, const RecF64& b) { return a.key < b.key; }
+
+template <typename T> struct IsRec : std::false_type {};
+template <> struct IsRec<RecU32> : std::true_type {};
+template <> struct IsRec<RecI32> : std::true_type {};
+template <> struct IsRec<RecF32> : std::true_type {};
+template <> struct IsRec<RecU64> : std::true_type {};
+template <> struct IsRec<RecI64> : std::true_type {};
+template <> struct IsRec<RecF64> : std::true_type {};
+
+template <typename T>
+bool verify_sort_output(const std::vector<T>& actual,
+                        const std::vector<T>& expected_stable,
+                        bool check_stability,
+                        const char* algo_name) {
+    if (actual.size() != expected_stable.size()) {
+        std::cerr << algo_name << " failed: size mismatch!\n";
+        return false;
+    }
+    for (size_t i = 0; i < actual.size(); ++i) {
+        if constexpr (IsRec<T>::value) {
+            if (actual[i].key != expected_stable[i].key) {
+                std::cerr << algo_name << " failed: key mismatch at index " << i << "!\n";
+                return false;
+            }
+            if (check_stability && actual[i].data != expected_stable[i].data) {
+                std::cerr << algo_name << " failed: stability/payload mismatch at index " << i << "!\n";
+                return false;
+            }
+        } else {
+            if (actual[i] != expected_stable[i]) {
+                std::cerr << algo_name << " failed: element mismatch at index " << i << "!\n";
+                return false;
+            }
+        }
+    }
+    if constexpr (IsRec<T>::value) {
+        if (!check_stability) {
+            auto pair_cmp = [](const T& a, const T& b) {
+                if (a.key != b.key) return a.key < b.key;
+                return reinterpret_cast<uintptr_t>(a.data) < reinterpret_cast<uintptr_t>(b.data);
+            };
+            std::vector<T> a_copy = actual;
+            std::vector<T> e_copy = expected_stable;
+            std::sort(a_copy.begin(), a_copy.end(), pair_cmp);
+            std::sort(e_copy.begin(), e_copy.end(), pair_cmp);
+            for (size_t i = 0; i < a_copy.size(); ++i) {
+                if (a_copy[i].key != e_copy[i].key || a_copy[i].data != e_copy[i].data) {
+                    std::cerr << algo_name << " failed: (key, data) multiset mismatch!\n";
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
 
 // =========================================================================
 // 2. C-Style Comparators (Required specifically for benchmarking C qsort)
@@ -60,22 +113,22 @@ template<> struct SortTraits<RecI64> { static auto get_comp() { return comp_reci
 template<> struct SortTraits<RecF64> { static auto get_comp() { return comp_recf64; } static const char* name() { return "Struct (F64)"; } };
 
 // =========================================================================
-// 4. The Universal Benchmark Template
+// 4. The Universal Benchmark + STL Verification Template (CLRS API)
 // =========================================================================
 template<typename T>
 void run_type_benchmark(size_t size, bool print_header = false) {
     if (print_header) {
         std::cout << "\n====================================================================================================================================\n";
-        std::cout << "  TYPE: " << std::setw(15) << std::left << SortTraits<T>::name() 
+        std::cout << "  TYPE: " << std::setw(15) << std::left << SortTraits<T>::name()
                   << " | Avg times over 15 runs (5 warmup) in Microseconds (us)\n";
         std::cout << "====================================================================================================================================\n";
         std::cout << std::right;
         std::cout << std::setw(10) << "Elements" << " | "
                   << std::setw(11) << "C qsort" << " | "
                   << std::setw(11) << "std::sort" << " | "
-                  << std::setw(11) << "Universal" << " | "
-                  << std::setw(11) << "Introsort" << " | "
-                  << std::setw(11) << "HeapSort" << " | "
+                  << std::setw(11) << "RadixSort" << " | "
+                  << std::setw(11) << "QuickSort" << " | "
+                  << std::setw(11) << "Heapsort" << " | "
                   << std::setw(11) << "Insertion" << " | "
                   << "Ranking (Fastest -> Slowest)\n";
         std::cout << "------------------------------------------------------------------------------------------------------------------------------------\n";
@@ -84,7 +137,6 @@ void run_type_benchmark(size_t size, bool print_header = false) {
     std::vector<T> original(size);
     std::mt19937 g(1337);
 
-    // Data Generation
     if constexpr (std::is_same_v<T, uint32_t>) {
         std::uniform_int_distribution<uint32_t> dist(0, 2000000);
         for (auto& x : original) x = dist(g);
@@ -92,11 +144,11 @@ void run_type_benchmark(size_t size, bool print_header = false) {
     else if constexpr (std::is_same_v<T, int32_t>) {
         std::uniform_int_distribution<int32_t> dist(-1000000, 1000000);
         for (auto& x : original) x = dist(g);
-    } 
+    }
     else if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>) {
         std::uniform_real_distribution<T> dist(-1000.0, 1000.0);
         for (auto& x : original) x = dist(g);
-    } 
+    }
     else if constexpr (std::is_same_v<T, uint64_t>) {
         std::uniform_int_distribution<uint64_t> dist(0, 2000000000ULL);
         for (auto& x : original) x = dist(g);
@@ -130,17 +182,18 @@ void run_type_benchmark(size_t size, bool print_header = false) {
         for (size_t i = 0; i < size; ++i) { original[i].key = dist(g); original[i].data = (void*)(uintptr_t)i; }
     }
 
+    std::vector<T> expected_stable = original;
+    std::stable_sort(expected_stable.begin(), expected_stable.end());
+
     const int TOTAL_RUNS = 15;
     const int WARMUP_RUNS = 5;
     const int MEASURE_RUNS = TOTAL_RUNS - WARMUP_RUNS;
 
-    double q_total = 0, std_total = 0, uni_total = 0, intro_total = 0, heap_total = 0, ins_total = 0;
-    
-    // Create a single working buffer to avoid continuous allocation overhead
+    double q_total = 0, std_total = 0, radix_total = 0, quick_total = 0, heap_total = 0, ins_total = 0;
     std::vector<T> work_array(size);
 
     for (int iter = 0; iter < TOTAL_RUNS; ++iter) {
-        
+
         // 1. C qsort
         std::copy(original.begin(), original.end(), work_array.begin());
         auto start_q = std::chrono::high_resolution_clock::now();
@@ -155,134 +208,127 @@ void run_type_benchmark(size_t size, bool print_header = false) {
         auto end_std = std::chrono::high_resolution_clock::now();
         if (iter >= WARMUP_RUNS) std_total += std::chrono::duration<double, std::micro>(end_std - start_std).count();
 
-        // 3. Universal Sort (Radix)
+        // 3. RADIX-SORT
         std::copy(original.begin(), original.end(), work_array.begin());
-        auto start_uni = std::chrono::high_resolution_clock::now();
-        if constexpr (std::is_same_v<T, uint32_t>)      universal_sort_uint32(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, int32_t>)  universal_sort_int32(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, float>)    universal_sort_float(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, uint64_t>) universal_sort_uint64(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, int64_t>)  universal_sort_int64(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, double>)   universal_sort_double(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecU32>)   universal_sort_recu32(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecI32>)   universal_sort_reci32(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecF32>)   universal_sort_recf32(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecU64>)   universal_sort_recu64(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecI64>)   universal_sort_reci64(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecF64>)   universal_sort_recf64(work_array.data(), size);
-        auto end_uni = std::chrono::high_resolution_clock::now();
-        if (iter >= WARMUP_RUNS) uni_total += std::chrono::duration<double, std::micro>(end_uni - start_uni).count();
-        if (iter == TOTAL_RUNS - 1 && !std::is_sorted(work_array.begin(), work_array.end())) { std::cerr << "Universal Sort failed!\n"; return; }
+        auto start_radix = std::chrono::high_resolution_clock::now();
+        if constexpr (std::is_same_v<T, uint32_t>)      radix_sort_uint32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, int32_t>)  radix_sort_int32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, float>)    radix_sort_float(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, uint64_t>) radix_sort_uint64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, int64_t>)  radix_sort_int64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, double>)   radix_sort_double(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecU32>)   radix_sort_recu32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecI32>)   radix_sort_reci32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecF32>)   radix_sort_recf32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecU64>)   radix_sort_recu64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecI64>)   radix_sort_reci64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecF64>)   radix_sort_recf64(work_array.data(), size);
+        auto end_radix = std::chrono::high_resolution_clock::now();
+        if (iter >= WARMUP_RUNS) radix_total += std::chrono::duration<double, std::micro>(end_radix - start_radix).count();
+        if (iter == TOTAL_RUNS - 1 && !verify_sort_output(work_array, expected_stable, size >= 1024, "RadixSort")) std::exit(1);
 
-        // 4. Introsort
+        // 4. QUICKSORT (introsort-guarded)
         std::copy(original.begin(), original.end(), work_array.begin());
-        auto start_intro = std::chrono::high_resolution_clock::now();
-        if constexpr (std::is_same_v<T, uint32_t>)      uint32_sort_fallback(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, int32_t>)  int32_sort_fallback(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, float>)    float_sort_fallback(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, uint64_t>) uint64_sort_fallback(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, int64_t>)  int64_sort_fallback(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, double>)   double_sort_fallback(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecU32>)   recu32_sort_fallback(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecI32>)   reci32_sort_fallback(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecF32>)   recf32_sort_fallback(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecU64>)   recu64_sort_fallback(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecI64>)   reci64_sort_fallback(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecF64>)   recf64_sort_fallback(work_array.data(), size);
-        auto end_intro = std::chrono::high_resolution_clock::now();
-        if (iter >= WARMUP_RUNS) intro_total += std::chrono::duration<double, std::micro>(end_intro - start_intro).count();
-        if (iter == TOTAL_RUNS - 1 && !std::is_sorted(work_array.begin(), work_array.end())) { std::cerr << "Introsort failed!\n"; return; }
+        auto start_quick = std::chrono::high_resolution_clock::now();
+        if constexpr (std::is_same_v<T, uint32_t>)      quicksort_uint32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, int32_t>)  quicksort_int32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, float>)    quicksort_float(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, uint64_t>) quicksort_uint64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, int64_t>)  quicksort_int64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, double>)   quicksort_double(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecU32>)   quicksort_recu32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecI32>)   quicksort_reci32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecF32>)   quicksort_recf32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecU64>)   quicksort_recu64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecI64>)   quicksort_reci64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecF64>)   quicksort_recf64(work_array.data(), size);
+        auto end_quick = std::chrono::high_resolution_clock::now();
+        if (iter >= WARMUP_RUNS) quick_total += std::chrono::duration<double, std::micro>(end_quick - start_quick).count();
+        if (iter == TOTAL_RUNS - 1 && !verify_sort_output(work_array, expected_stable, false, "QuickSort")) std::exit(1);
 
-        // 5. HeapSort
+        // 5. HEAPSORT
         std::copy(original.begin(), original.end(), work_array.begin());
         auto start_heap = std::chrono::high_resolution_clock::now();
-        if constexpr (std::is_same_v<T, uint32_t>)      uint32_heap_sort(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, int32_t>)  int32_heap_sort(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, float>)    float_heap_sort(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, uint64_t>) uint64_heap_sort(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, int64_t>)  int64_heap_sort(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, double>)   double_heap_sort(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecU32>)   recu32_heap_sort(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecI32>)   reci32_heap_sort(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecF32>)   recf32_heap_sort(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecU64>)   recu64_heap_sort(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecI64>)   reci64_heap_sort(work_array.data(), size);
-        else if constexpr (std::is_same_v<T, RecF64>)   recf64_heap_sort(work_array.data(), size);
+        if constexpr (std::is_same_v<T, uint32_t>)      heapsort_uint32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, int32_t>)  heapsort_int32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, float>)    heapsort_float(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, uint64_t>) heapsort_uint64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, int64_t>)  heapsort_int64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, double>)   heapsort_double(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecU32>)   heapsort_recu32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecI32>)   heapsort_reci32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecF32>)   heapsort_recf32(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecU64>)   heapsort_recu64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecI64>)   heapsort_reci64(work_array.data(), size);
+        else if constexpr (std::is_same_v<T, RecF64>)   heapsort_recf64(work_array.data(), size);
         auto end_heap = std::chrono::high_resolution_clock::now();
         if (iter >= WARMUP_RUNS) heap_total += std::chrono::duration<double, std::micro>(end_heap - start_heap).count();
-        if (iter == TOTAL_RUNS - 1 && !std::is_sorted(work_array.begin(), work_array.end())) { std::cerr << "HeapSort failed!\n"; return; }
+        if (iter == TOTAL_RUNS - 1 && !verify_sort_output(work_array, expected_stable, false, "Heapsort")) std::exit(1);
 
-        // 6. Insertion Sort (Capped at 100,000 items to prevent freezing)
+        // 6. INSERTION-SORT (capped at 100,000 items)
         if (size <= 100000) {
             std::copy(original.begin(), original.end(), work_array.begin());
             auto start_ins = std::chrono::high_resolution_clock::now();
-            if constexpr (std::is_same_v<T, uint32_t>)      uint32_insertion(work_array.data(), size);
-            else if constexpr (std::is_same_v<T, int32_t>)  int32_insertion(work_array.data(), size);
-            else if constexpr (std::is_same_v<T, float>)    float_insertion(work_array.data(), size);
-            else if constexpr (std::is_same_v<T, uint64_t>) uint64_insertion(work_array.data(), size);
-            else if constexpr (std::is_same_v<T, int64_t>)  int64_insertion(work_array.data(), size);
-            else if constexpr (std::is_same_v<T, double>)   double_insertion(work_array.data(), size);
-            else if constexpr (std::is_same_v<T, RecU32>)   recu32_insertion(work_array.data(), size);
-            else if constexpr (std::is_same_v<T, RecI32>)   reci32_insertion(work_array.data(), size);
-            else if constexpr (std::is_same_v<T, RecF32>)   recf32_insertion(work_array.data(), size);
-            else if constexpr (std::is_same_v<T, RecU64>)   recu64_insertion(work_array.data(), size);
-            else if constexpr (std::is_same_v<T, RecI64>)   reci64_insertion(work_array.data(), size);
-            else if constexpr (std::is_same_v<T, RecF64>)   recf64_insertion(work_array.data(), size);
+            if constexpr (std::is_same_v<T, uint32_t>)      insertion_sort_uint32(work_array.data(), size);
+            else if constexpr (std::is_same_v<T, int32_t>)  insertion_sort_int32(work_array.data(), size);
+            else if constexpr (std::is_same_v<T, float>)    insertion_sort_float(work_array.data(), size);
+            else if constexpr (std::is_same_v<T, uint64_t>) insertion_sort_uint64(work_array.data(), size);
+            else if constexpr (std::is_same_v<T, int64_t>)  insertion_sort_int64(work_array.data(), size);
+            else if constexpr (std::is_same_v<T, double>)   insertion_sort_double(work_array.data(), size);
+            else if constexpr (std::is_same_v<T, RecU32>)   insertion_sort_recu32(work_array.data(), size);
+            else if constexpr (std::is_same_v<T, RecI32>)   insertion_sort_reci32(work_array.data(), size);
+            else if constexpr (std::is_same_v<T, RecF32>)   insertion_sort_recf32(work_array.data(), size);
+            else if constexpr (std::is_same_v<T, RecU64>)   insertion_sort_recu64(work_array.data(), size);
+            else if constexpr (std::is_same_v<T, RecI64>)   insertion_sort_reci64(work_array.data(), size);
+            else if constexpr (std::is_same_v<T, RecF64>)   insertion_sort_recf64(work_array.data(), size);
             auto end_ins = std::chrono::high_resolution_clock::now();
             if (iter >= WARMUP_RUNS) ins_total += std::chrono::duration<double, std::micro>(end_ins - start_ins).count();
-            if (iter == TOTAL_RUNS - 1 && !std::is_sorted(work_array.begin(), work_array.end())) { std::cerr << "Insertion Sort failed!\n"; return; }
+            if (iter == TOTAL_RUNS - 1 && !verify_sort_output(work_array, expected_stable, true, "InsertionSort")) std::exit(1);
         }
     }
 
-    // Calculate Averages
     double q_us = q_total / MEASURE_RUNS;
     double std_us = std_total / MEASURE_RUNS;
-    double uni_us = uni_total / MEASURE_RUNS;
-    double intro_us = intro_total / MEASURE_RUNS;
+    double radix_us = radix_total / MEASURE_RUNS;
+    double quick_us = quick_total / MEASURE_RUNS;
     double heap_us = heap_total / MEASURE_RUNS;
     double ins_us = size <= 100000 ? (ins_total / MEASURE_RUNS) : 0.0;
 
-    // Calculate Rankings
     std::vector<std::pair<double, std::string>> rankings;
     rankings.push_back({q_us, "qsort"});
     rankings.push_back({std_us, "std"});
-    rankings.push_back({uni_us, "Univ"});
-    rankings.push_back({intro_us, "Intro"});
+    rankings.push_back({radix_us, "Radix"});
+    rankings.push_back({quick_us, "Quick"});
     rankings.push_back({heap_us, "Heap"});
-    if (size <= 100000) {
-        rankings.push_back({ins_us, "Insert"});
-    }
-    
-    // Sort rankings by time (Fastest to Slowest)
+    if (size <= 100000) rankings.push_back({ins_us, "Insert"});
+
     std::sort(rankings.begin(), rankings.end());
-    
-    std::string ranking_str = "";
+
+    std::string ranking_str;
     for (size_t i = 0; i < rankings.size(); ++i) {
         ranking_str += rankings[i].second;
         if (i < rankings.size() - 1) ranking_str += " < ";
     }
 
-    // Print Results
     std::cout << std::fixed << std::setprecision(2);
-    std::cout << std::setw(10) << size << " | " 
-              << std::setw(11) << q_us << " | " 
-              << std::setw(11) << std_us << " | " 
-              << std::setw(11) << uni_us << " | "
-              << std::setw(11) << intro_us << " | "
+    std::cout << std::setw(10) << size << " | "
+              << std::setw(11) << q_us << " | "
+              << std::setw(11) << std_us << " | "
+              << std::setw(11) << radix_us << " | "
+              << std::setw(11) << quick_us << " | "
               << std::setw(11) << heap_us << " | ";
-              
+
     if (size <= 100000) std::cout << std::setw(11) << ins_us << " | ";
     else std::cout << std::setw(11) << "Skipped" << " | ";
-    
+
     std::cout << ranking_str << "\n";
 }
 
 int main() {
-    std::cout << "\nStarting Multi-Algorithm Benchmark (Make sure -O3 optimizations are enabled!)\n";
-    
+    std::cout << "\nStarting Multi-Algorithm Benchmark + STL Verification (CLRS API)\n";
+
     std::vector<size_t> sizes = {10, 100, 1000, 10000, 100000, 1000000};
 
-    // Primitives
     for (size_t i = 0; i < sizes.size(); ++i) run_type_benchmark<uint32_t>(sizes[i], i == 0);
     for (size_t i = 0; i < sizes.size(); ++i) run_type_benchmark<int32_t>(sizes[i], i == 0);
     for (size_t i = 0; i < sizes.size(); ++i) run_type_benchmark<float>(sizes[i], i == 0);
@@ -290,7 +336,6 @@ int main() {
     for (size_t i = 0; i < sizes.size(); ++i) run_type_benchmark<int64_t>(sizes[i], i == 0);
     for (size_t i = 0; i < sizes.size(); ++i) run_type_benchmark<double>(sizes[i], i == 0);
 
-    // Structs
     for (size_t i = 0; i < sizes.size(); ++i) run_type_benchmark<RecU32>(sizes[i], i == 0);
     for (size_t i = 0; i < sizes.size(); ++i) run_type_benchmark<RecI32>(sizes[i], i == 0);
     for (size_t i = 0; i < sizes.size(); ++i) run_type_benchmark<RecF32>(sizes[i], i == 0);
@@ -298,6 +343,6 @@ int main() {
     for (size_t i = 0; i < sizes.size(); ++i) run_type_benchmark<RecI64>(sizes[i], i == 0);
     for (size_t i = 0; i < sizes.size(); ++i) run_type_benchmark<RecF64>(sizes[i], i == 0);
 
-    std::cout << "\nBenchmark Complete.\n";
+    std::cout << "\nBenchmark & STL Verification Complete (all 12 types matched std::stable_sort).\n";
     return 0;
 }

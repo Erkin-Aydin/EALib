@@ -1,143 +1,139 @@
 #ifndef HEAP_H
 #define HEAP_H
 
-#include "sort.h"
+#include "ealib_macros.h"
 #include "record.h"
 #include <stddef.h>
 #include <stdlib.h>
 
-/* ========================================================================= *
- * BINARY HEAP DATA STRUCTURES (Primitives)                                  *
- * ========================================================================= */
-
-typedef struct { uint32_t* data; size_t size; size_t capacity; int is_min_heap; } HeapU32;
-typedef struct { int32_t* data; size_t size; size_t capacity; int is_min_heap; } HeapI32;
-typedef struct { float* data; size_t size; size_t capacity; int is_min_heap; } HeapF32;
-typedef struct { uint64_t* data; size_t size; size_t capacity; int is_min_heap; } HeapU64;
-typedef struct { int64_t* data; size_t size; size_t capacity; int is_min_heap;} HeapI64;
-typedef struct { double* data; size_t size; size_t capacity; int is_min_heap;} HeapF64;
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* ========================================================================= *
- * BINARY HEAP DATA STRUCTURES (Records)                                     *
+ * BINARY HEAP DECLARATIONS (CLRS Ch. 6: A.heap_size, A.length)              *
  * ========================================================================= */
 
-typedef struct { struct RecU32* data; size_t size; size_t capacity; int is_min_heap; } HeapRecU32;
-typedef struct { struct RecI32* data; size_t size; size_t capacity; int is_min_heap; } HeapRecI32;
-typedef struct { struct RecF32* data; size_t size; size_t capacity; int is_min_heap; } HeapRecF32;
-typedef struct { struct RecU64* data; size_t size; size_t capacity; int is_min_heap; } HeapRecU64;
-typedef struct { struct RecI64* data; size_t size; size_t capacity; int is_min_heap; } HeapRecI64;
-typedef struct { struct RecF64* data; size_t size; size_t capacity; int is_min_heap; } HeapRecF64;
+#define EALIB_DECL_HEAP(StructName, ElemType, Suffix) \
+    typedef struct { \
+        ElemType* data; \
+        size_t heap_size; \
+        size_t length; \
+        int is_min_heap; \
+    } StructName; \
+    StructName* EALIB_CAT(heap_init_, Suffix)(size_t initial_length, int is_min_heap); \
+    StructName* EALIB_CAT(build_heap_, Suffix)(const ElemType* arr, size_t n, int is_min_heap); \
+    void        EALIB_CAT(heap_free_, Suffix)(StructName* A); \
+    void        EALIB_CAT(heapify_, Suffix)(StructName* A, size_t i); \
+    int         EALIB_CAT(heap_insert_, Suffix)(StructName* A, ElemType key); \
+    int         EALIB_CAT(heap_extract_, Suffix)(StructName* A, ElemType* out); \
+    int         EALIB_CAT(heap_minimum_, Suffix)(const StructName* A, ElemType* out); \
+    int         EALIB_CAT(heap_maximum_, Suffix)(const StructName* A, ElemType* out)
+
+/* Primitives */
+EALIB_DECL_HEAP(HeapU32, uint32_t, u32);
+EALIB_DECL_HEAP(HeapI32, int32_t,  i32);
+EALIB_DECL_HEAP(HeapF32, float,    f32);
+EALIB_DECL_HEAP(HeapU64, uint64_t, u64);
+EALIB_DECL_HEAP(HeapI64, int64_t,  i64);
+EALIB_DECL_HEAP(HeapF64, double,   f64);
+
+/* Records */
+EALIB_DECL_HEAP(HeapRecU32, struct RecU32, recu32);
+EALIB_DECL_HEAP(HeapRecI32, struct RecI32, reci32);
+EALIB_DECL_HEAP(HeapRecF32, struct RecF32, recf32);
+EALIB_DECL_HEAP(HeapRecU64, struct RecU64, recu64);
+EALIB_DECL_HEAP(HeapRecI64, struct RecI64, reci64);
+EALIB_DECL_HEAP(HeapRecF64, struct RecF64, recf64);
+
+#undef EALIB_DECL_HEAP
+
+#ifdef __cplusplus
+}
+#endif
 
 /* ========================================================================= *
- * EXPLICITLY DECLARED HEAP OPERATIONS                                       *
+ * C11 _Generic DISPATCH (CLRS Heap Calls)                                   *
  * ========================================================================= */
 
-/* U32 */
-HeapU32* heap_u32_init(size_t initial_capacity, int is_min_heap);
-HeapU32* heap_u32_heapify(const uint32_t* arr, size_t n, int is_min_heap);
-void heap_u32_free(HeapU32* heap);
-int heap_u32_insert(HeapU32* heap, uint32_t item);
-int heap_u32_extract(HeapU32* heap, uint32_t* out_item);
-int heap_u32_top(const HeapU32* heap, uint32_t* out_item);
-void heap_u32_sift_down(HeapU32* heap, size_t idx);
+#if !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 
-/* I32 */
-HeapI32* heap_i32_init(size_t initial_capacity, int is_min_heap);
-HeapI32* heap_i32_heapify(const int32_t* arr, size_t n, int is_min_heap);
-void heap_i32_free(HeapI32* heap);
-int heap_i32_insert(HeapI32* heap, int32_t item);
-int heap_i32_extract(HeapI32* heap, int32_t* out_item);
-int heap_i32_top(const HeapI32* heap, int32_t* out_item);
-void heap_i32_sift_down(HeapI32* heap, size_t idx);
+#define EALIB_HEAP_DISPATCH(A, op) _Generic((A), \
+    HeapU32*:    EALIB_CAT(op, u32),    \
+    HeapI32*:    EALIB_CAT(op, i32),    \
+    HeapF32*:    EALIB_CAT(op, f32),    \
+    HeapU64*:    EALIB_CAT(op, u64),    \
+    HeapI64*:    EALIB_CAT(op, i64),    \
+    HeapF64*:    EALIB_CAT(op, f64),    \
+    HeapRecU32*: EALIB_CAT(op, recu32), \
+    HeapRecI32*: EALIB_CAT(op, reci32), \
+    HeapRecF32*: EALIB_CAT(op, recf32), \
+    HeapRecU64*: EALIB_CAT(op, recu64), \
+    HeapRecI64*: EALIB_CAT(op, reci64), \
+    HeapRecF64*: EALIB_CAT(op, recf64)  \
+)
 
-/* F32 */
-HeapF32* heap_f32_init(size_t initial_capacity, int is_min_heap);
-HeapF32* heap_f32_heapify(const float* arr, size_t n, int is_min_heap);
-void heap_f32_free(HeapF32* heap);
-int heap_f32_insert(HeapF32* heap, float item);
-int heap_f32_extract(HeapF32* heap, float* out_item);
-int heap_f32_top(const HeapF32* heap, float* out_item);
-void heap_f32_sift_down(HeapF32* heap, size_t idx);
+#define EALIB_HEAP_CONST_DISPATCH(A, op) _Generic((A), \
+    HeapU32*:          EALIB_CAT(op, u32),    \
+    const HeapU32*:    EALIB_CAT(op, u32),    \
+    HeapI32*:          EALIB_CAT(op, i32),    \
+    const HeapI32*:    EALIB_CAT(op, i32),    \
+    HeapF32*:          EALIB_CAT(op, f32),    \
+    const HeapF32*:    EALIB_CAT(op, f32),    \
+    HeapU64*:          EALIB_CAT(op, u64),    \
+    const HeapU64*:    EALIB_CAT(op, u64),    \
+    HeapI64*:          EALIB_CAT(op, i64),    \
+    const HeapI64*:    EALIB_CAT(op, i64),    \
+    HeapF64*:          EALIB_CAT(op, f64),    \
+    const HeapF64*:    EALIB_CAT(op, f64),    \
+    HeapRecU32*:       EALIB_CAT(op, recu32), \
+    const HeapRecU32*: EALIB_CAT(op, recu32), \
+    HeapRecI32*:       EALIB_CAT(op, reci32), \
+    const HeapRecI32*: EALIB_CAT(op, reci32), \
+    HeapRecF32*:       EALIB_CAT(op, recf32), \
+    const HeapRecF32*: EALIB_CAT(op, recf32), \
+    HeapRecU64*:       EALIB_CAT(op, recu64), \
+    const HeapRecU64*: EALIB_CAT(op, recu64), \
+    HeapRecI64*:       EALIB_CAT(op, reci64), \
+    const HeapRecI64*: EALIB_CAT(op, reci64), \
+    HeapRecF64*:       EALIB_CAT(op, recf64), \
+    const HeapRecF64*: EALIB_CAT(op, recf64)  \
+)
 
-/* U64 */
-HeapU64* heap_u64_init(size_t initial_capacity, int is_min_heap);
-HeapU64* heap_u64_heapify(const uint64_t* arr, size_t n, int is_min_heap);
-void heap_u64_free(HeapU64* heap);
-int heap_u64_insert(HeapU64* heap, uint64_t item);
-int heap_u64_extract(HeapU64* heap, uint64_t* out_item);
-int heap_u64_top(const HeapU64* heap, uint64_t* out_item);
-void heap_u64_sift_down(HeapU64* heap, size_t idx);
+#define ea_heap_free(A)            EALIB_HEAP_DISPATCH((A), heap_free_)(A)
+#define ea_heapify(A, i)           EALIB_HEAP_DISPATCH((A), heapify_)((A), (i))
+#define ea_heap_insert(A, key)     EALIB_HEAP_DISPATCH((A), heap_insert_)((A), (key))
+#define ea_heap_extract(A, out)    EALIB_HEAP_DISPATCH((A), heap_extract_)((A), (out))
+#define ea_heap_minimum(A, out)    EALIB_HEAP_CONST_DISPATCH((A), heap_minimum_)((A), (out))
+#define ea_heap_maximum(A, out)    EALIB_HEAP_CONST_DISPATCH((A), heap_maximum_)((A), (out))
 
-/* I64 */
-HeapI64* heap_i64_init(size_t initial_capacity, int is_min_heap);
-HeapI64* heap_i64_heapify(const int64_t* arr, size_t n, int is_min_heap);
-void heap_i64_free(HeapI64* heap);
-int heap_i64_insert(HeapI64* heap, int64_t item);
-int heap_i64_extract(HeapI64* heap, int64_t* out_item);
-int heap_i64_top(const HeapI64* heap, int64_t* out_item);
-void heap_i64_sift_down(HeapI64* heap, size_t idx);
+#define ea_build_heap(arr, n, is_min) _Generic((arr), \
+    uint32_t*:             build_heap_u32,    \
+    const uint32_t*:       build_heap_u32,    \
+    int32_t*:              build_heap_i32,    \
+    const int32_t*:        build_heap_i32,    \
+    float*:                build_heap_f32,    \
+    const float*:          build_heap_f32,    \
+    uint64_t*:             build_heap_u64,    \
+    const uint64_t*:       build_heap_u64,    \
+    int64_t*:              build_heap_i64,    \
+    const int64_t*:        build_heap_i64,    \
+    double*:               build_heap_f64,    \
+    const double*:         build_heap_f64,    \
+    struct RecU32*:        build_heap_recu32, \
+    const struct RecU32*:  build_heap_recu32, \
+    struct RecI32*:        build_heap_reci32, \
+    const struct RecI32*:  build_heap_reci32, \
+    struct RecF32*:        build_heap_recf32, \
+    const struct RecF32*:  build_heap_recf32, \
+    struct RecU64*:        build_heap_recu64, \
+    const struct RecU64*:  build_heap_recu64, \
+    struct RecI64*:        build_heap_reci64, \
+    const struct RecI64*:  build_heap_reci64, \
+    struct RecF64*:        build_heap_recf64, \
+    const struct RecF64*:  build_heap_recf64  \
+)((arr), (n), (is_min))
 
-/* F64 */
-HeapF64* heap_f64_init(size_t initial_capacity, int is_min_heap);
-HeapF64* heap_f64_heapify(const double* arr, size_t n, int is_min_heap);
-void heap_f64_free(HeapF64* heap);
-int heap_f64_insert(HeapF64* heap, double item);
-int heap_f64_extract(HeapF64* heap, double* out_item);
-int heap_f64_top(const HeapF64* heap, double* out_item);
-void heap_f64_sift_down(HeapF64* heap, size_t idx);
-
-/* RECU32 */
-HeapRecU32* heap_recu32_init(size_t initial_capacity, int is_min_heap);
-HeapRecU32* heap_recu32_heapify(const struct RecU32* arr, size_t n, int is_min_heap);
-void heap_recu32_free(HeapRecU32* heap);
-int heap_recu32_insert(HeapRecU32* heap, struct RecU32 item);
-int heap_recu32_extract(HeapRecU32* heap, struct RecU32* out_item);
-int heap_recu32_top(const HeapRecU32* heap, struct RecU32* out_item);
-void heap_recu32_sift_down(HeapRecU32* heap, size_t idx);
-
-/* RECI32 */
-HeapRecI32* heap_reci32_init(size_t initial_capacity, int is_min_heap);
-HeapRecI32* heap_reci32_heapify(const struct RecI32* arr, size_t n, int is_min_heap);
-void heap_reci32_free(HeapRecI32* heap);
-int heap_reci32_insert(HeapRecI32* heap, struct RecI32 item);
-int heap_reci32_extract(HeapRecI32* heap, struct RecI32* out_item);
-int heap_reci32_top(const HeapRecI32* heap, struct RecI32* out_item);
-void heap_reci32_sift_down(HeapRecI32* heap, size_t idx);
-
-/* RECF32 */
-HeapRecF32* heap_recf32_init(size_t initial_capacity, int is_min_heap);
-HeapRecF32* heap_recf32_heapify(const struct RecF32* arr, size_t n, int is_min_heap);
-void heap_recf32_free(HeapRecF32* heap);
-int heap_recf32_insert(HeapRecF32* heap, struct RecF32 item);
-int heap_recf32_extract(HeapRecF32* heap, struct RecF32* out_item);
-int heap_recf32_top(const HeapRecF32* heap, struct RecF32* out_item);
-void heap_recf32_sift_down(HeapRecF32* heap, size_t idx);
-
-/* RECU64 */
-HeapRecU64* heap_recu64_init(size_t initial_capacity, int is_min_heap);
-HeapRecU64* heap_recu64_heapify(const struct RecU64* arr, size_t n, int is_min_heap);
-void heap_recu64_free(HeapRecU64* heap);
-int heap_recu64_insert(HeapRecU64* heap, struct RecU64 item);
-int heap_recu64_extract(HeapRecU64* heap, struct RecU64* out_item);
-int heap_recu64_top(const HeapRecU64* heap, struct RecU64* out_item);
-void heap_recu64_sift_down(HeapRecU64* heap, size_t idx);
-
-/* RECI64 */
-HeapRecI64* heap_reci64_init(size_t initial_capacity, int is_min_heap);
-HeapRecI64* heap_reci64_heapify(const struct RecI64* arr, size_t n, int is_min_heap);
-void heap_reci64_free(HeapRecI64* heap);
-int heap_reci64_insert(HeapRecI64* heap, struct RecI64 item);
-int heap_reci64_extract(HeapRecI64* heap, struct RecI64* out_item);
-int heap_reci64_top(const HeapRecI64* heap, struct RecI64* out_item);
-void heap_reci64_sift_down(HeapRecI64* heap, size_t idx);
-
-/* RECF64 */
-HeapRecF64* heap_recf64_init(size_t initial_capacity, int is_min_heap);
-HeapRecF64* heap_recf64_heapify(const struct RecF64* arr, size_t n, int is_min_heap);
-void heap_recf64_free(HeapRecF64* heap);
-int heap_recf64_insert(HeapRecF64* heap, struct RecF64 item);
-int heap_recf64_extract(HeapRecF64* heap, struct RecF64* out_item);
-int heap_recf64_top(const HeapRecF64* heap, struct RecF64* out_item);
-void heap_recf64_sift_down(HeapRecF64* heap, size_t idx);
+#endif /* C11 _Generic */
 
 #endif /* HEAP_H */

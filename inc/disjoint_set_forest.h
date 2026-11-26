@@ -4,30 +4,42 @@
 #include <stddef.h>
 #include <stdlib.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* ========================================================================= *
- * DISJOINT SET FOREST DATA STRUCTURE                                        *
+ * DISJOINT-SET FOREST (CLRS Ch. 21.3: p[] parent, rank[] upper-bound height)*
  * ========================================================================= */
 
-typedef struct 
+typedef struct
 {
-    size_t* parent;
+    size_t* p;
     size_t* rank;
     size_t size;
 } DisjointSetForest;
 
 /* ========================================================================= *
- * EXPLICITLY DECLARED OPERATIONS                                            *
+ * CLRS DISJOINT-SET OPERATIONS                                              *
  * ========================================================================= */
 
-DisjointSetForest* disjoint_set_forest_init(size_t size);
-void disjoint_set_forest_free(DisjointSetForest* ds);
+/* Allocates a forest of n elements and invokes MAKE-SET(x) for x in [0, n) */
+DisjointSetForest* dsf_init(size_t n);
+void dsf_free(DisjointSetForest* ds);
 
-/* Returns the root representative of element i (with path compression) */
-size_t disjoint_set_forest_find(DisjointSetForest* ds, size_t i);
+/* MAKE-SET(x): creates a singleton set {x} with x.p = x and x.rank = 0 */
+void make_set(DisjointSetForest* ds, size_t x);
 
-/* * Connects the sets containing i and j (union by rank). 
- * Returns 1 if a merge happened, 0 if they were already in the same set. 
+/* FIND-SET(x): returns representative of x's set (with path compression) */
+size_t find_set(DisjointSetForest* ds, size_t x);
+
+/* UNION(x, y): unites sets containing x and y via LINK (union by rank).
+ * Returns 1 if a merge occurred, 0 if x and y were already in the same set.
  */
-int disjoint_set_forest_union(DisjointSetForest* ds, size_t i, size_t j);
+int union_sets(DisjointSetForest* ds, size_t x, size_t y);
 
-#endif /* DISJOINT_SET_H */
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* DISJOINT_SET_FOREST_H */
