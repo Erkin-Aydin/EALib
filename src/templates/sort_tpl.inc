@@ -10,7 +10,9 @@
  *   RADIX_PASSES - 4 (32-bit keys) or 8 (64-bit keys)                       *
  * ========================================================================= */
 
-#define SORT_OP(op) EALIB_CAT(op, SORT_SUFFIX)
+#define SORT_OP(op)      EALIB_CAT(op, SORT_SUFFIX)
+#define EALIB_QS_THRESH  16
+#define EALIB_QS_BLOCK   64
 
 static inline void SORT_OP(sort_swap_)(ELEM_TYPE* a, ELEM_TYPE* b)
 {
@@ -32,6 +34,33 @@ void SORT_OP(insertion_sort_)(ELEM_TYPE* A, size_t n)
             i--;
         }
         A[i] = key;
+    }
+}
+
+/* Single-pass deferred insertion sort with unguarded inner loop */
+static void SORT_OP(final_insertion_sort_)(ELEM_TYPE* first, ELEM_TYPE* last)
+{
+    size_t n = (size_t)(last - first);
+    if (n <= EALIB_QS_THRESH)
+    {
+        SORT_OP(insertion_sort_)(first, n);
+        return;
+    }
+
+    /* Sort first EALIB_QS_THRESH elements so *first is guaranteed to be the global minimum */
+    SORT_OP(insertion_sort_)(first, EALIB_QS_THRESH);
+
+    /* Unguarded insertion sort: *first acts as sentinel, eliminating bounds check */
+    for (ELEM_TYPE* cur = first + EALIB_QS_THRESH; cur < last; cur++)
+    {
+        ELEM_TYPE val = *cur;
+        ELEM_TYPE* hole = cur;
+        while (KEY_OF(val) < KEY_OF(*(hole - 1)))
+        {
+            *hole = *(hole - 1);
+            hole--;
+        }
+        *hole = val;
     }
 }
 
@@ -62,69 +91,161 @@ void SORT_OP(heapsort_)(ELEM_TYPE* A, size_t n)
     }
 }
 
-/* CLRS Ch. 7: QUICKSORT(A, p, r) with Hoare PARTITION + Heapsort depth guard */
-static inline size_t SORT_OP(hoare_partition_)(ELEM_TYPE* A, size_t p, size_t r)
+/* Zero-swap median-of-3 pointer selection */
+static inline ELEM_TYPE* SORT_OP(median3_)(ELEM_TYPE* a, ELEM_TYPE* b, ELEM_TYPE* c)
 {
-    size_t mid = p + ((r - p) >> 1);
-    if (KEY_OF(A[mid]) < KEY_OF(A[p]))   SORT_OP(sort_swap_)(&A[mid], &A[p]);
-    if (KEY_OF(A[r])   < KEY_OF(A[p]))   SORT_OP(sort_swap_)(&A[r],   &A[p]);
-    if (KEY_OF(A[r])   < KEY_OF(A[mid])) SORT_OP(sort_swap_)(&A[r],   &A[mid]);
-
-    ELEM_TYPE pivot = A[mid];
-    size_t i = p;
-    size_t j = r;
-
-    while (1)
+    if (KEY_OF(*a) < KEY_OF(*b))
     {
-        while (KEY_OF(A[i]) < KEY_OF(pivot)) i++;
-        while (KEY_OF(A[j]) > KEY_OF(pivot)) j--;
-        if (i >= j) return j;
-        SORT_OP(sort_swap_)(&A[i], &A[j]);
-        i++;
-        j--;
+        if (KEY_OF(*b) < KEY_OF(*c)) return b;
+        return (KEY_OF(*a) < KEY_OF(*c)) ? c : a;
     }
+    if (KEY_OF(*a) < KEY_OF(*c)) return a;
+    return (KEY_OF(*b) < KEY_OF(*c)) ? c : b;
 }
 
-void SORT_OP(introsort_)(ELEM_TYPE* A, size_t p, size_t r, int depth_limit)
+/* Branchless BlockQuicksort PARTITION on half-open [first, last) */
+static ELEM_TYPE* SORT_OP(block_partition_)(ELEM_TYPE* first, ELEM_TYPE* last)
 {
-    while (r > p && r - p > 16)
+    size_t n = (size_t)(last - first);
+    size_t s2 = n >> 1;
+    ELEM_TYPE* pivot_ptr;
+
+    if (n > 128)
+    {
+        /* Tukey's Ninther (median of 3 medians-of-3) for balanced splits */
+        size_t s4 = n >> 2;
+        ELEM_TYPE* m1 = SORT_OP(median3_)(first, first + s4, first + s2);
+        ELEM_TYPE* m2 = SORT_OP(median3_)(first + 1, first + s2 - 1, last - 2);
+        ELEM_TYPE* m3 = SORT_OP(median3_)(first + s2 + 1, last - 1 - s4, last - 1);
+        pivot_ptr = SORT_OP(median3_)(m1, m2, m3);
+    }
+    else
+    {
+        pivot_ptr = SORT_OP(median3_)(first, first + s2, last - 1);
+    }
+
+    SORT_OP(sort_swap_)(first, pivot_ptr);
+    /* Hold only the scalar pivot key in a register during partitioning */
+    __typeof__(KEY_OF(*first)) pivot_key = KEY_OF(*first);
+
+    ELEM_TYPE* l = first + 1;
+    ELEM_TYPE* r = last;
+
+    uint8_t offsets_l[EALIB_QS_BLOCK];
+    uint8_t offsets_r[EALIB_QS_BLOCK];
+    size_t num_l = 0, num_r = 0;
+    size_t start_l = 0, start_r = 0;
+
+    while ((size_t)(r - l) >= 2 * EALIB_QS_BLOCK)
+    {
+        if (num_l == 0)
+        {
+            start_l = 0;
+            for (uint8_t i = 0; i < EALIB_QS_BLOCK; )
+            {
+                offsets_l[num_l] = i; num_l += !(KEY_OF(l[i]) < pivot_key); i++;
+                offsets_l[num_l] = i; num_l += !(KEY_OF(l[i]) < pivot_key); i++;
+                offsets_l[num_l] = i; num_l += !(KEY_OF(l[i]) < pivot_key); i++;
+                offsets_l[num_l] = i; num_l += !(KEY_OF(l[i]) < pivot_key); i++;
+            }
+        }
+        if (num_r == 0)
+        {
+            start_r = 0;
+            for (uint8_t i = 0; i < EALIB_QS_BLOCK; )
+            {
+                offsets_r[num_r] = i; num_r += !(pivot_key < KEY_OF(r[-1 - (ptrdiff_t)i])); i++;
+                offsets_r[num_r] = i; num_r += !(pivot_key < KEY_OF(r[-1 - (ptrdiff_t)i])); i++;
+                offsets_r[num_r] = i; num_r += !(pivot_key < KEY_OF(r[-1 - (ptrdiff_t)i])); i++;
+                offsets_r[num_r] = i; num_r += !(pivot_key < KEY_OF(r[-1 - (ptrdiff_t)i])); i++;
+            }
+        }
+
+        size_t num = (num_l < num_r) ? num_l : num_r;
+        if (num > 0)
+        {
+            const uint8_t* ol = offsets_l + start_l;
+            const uint8_t* or_ = offsets_r + start_r;
+            ELEM_TYPE tmp = l[ol[0]];
+            l[ol[0]] = r[-1 - (ptrdiff_t)or_[0]];
+            for (size_t k = 1; k < num; k++)
+            {
+                r[-1 - (ptrdiff_t)or_[k - 1]] = l[ol[k]];
+                l[ol[k]] = r[-1 - (ptrdiff_t)or_[k]];
+            }
+            r[-1 - (ptrdiff_t)or_[num - 1]] = tmp;
+        }
+
+        num_l -= num;
+        num_r -= num;
+        start_l += num;
+        start_r += num;
+        if (num_l == 0) l += EALIB_QS_BLOCK;
+        if (num_r == 0) r -= EALIB_QS_BLOCK;
+    }
+
+    /* Finish the remaining < 2 * EALIB_QS_BLOCK elements */
+    while (1)
+    {
+        while (l < r && KEY_OF(*l) < pivot_key) l++;
+        while (l < r && pivot_key < KEY_OF(*(r - 1))) r--;
+        if (l >= r) break;
+        r--;
+        SORT_OP(sort_swap_)(l, r);
+        l++;
+    }
+
+    ELEM_TYPE* pivot_pos = l - 1;
+    SORT_OP(sort_swap_)(first, pivot_pos);
+    return pivot_pos;
+}
+
+static void SORT_OP(introsort_loop_)(ELEM_TYPE* first, ELEM_TYPE* last, int depth_limit)
+{
+    while ((size_t)(last - first) > EALIB_QS_THRESH)
     {
         if (depth_limit == 0)
         {
-            SORT_OP(heapsort_)(A + p, r - p + 1);
+            SORT_OP(heapsort_)(first, (size_t)(last - first));
             return;
         }
         depth_limit--;
 
-        size_t q = SORT_OP(hoare_partition_)(A, p, r);
+        ELEM_TYPE* q = SORT_OP(block_partition_)(first, last);
 
-        if (q - p < r - q)
+        /* Recurse on smaller half to guarantee O(log n) stack depth */
+        if ((size_t)(q - first) < (size_t)(last - (q + 1)))
         {
-            SORT_OP(introsort_)(A, p, q, depth_limit);
-            p = q + 1;
+            SORT_OP(introsort_loop_)(first, q, depth_limit);
+            first = q + 1;
         }
         else
         {
-            SORT_OP(introsort_)(A, q + 1, r, depth_limit);
-            r = q;
+            SORT_OP(introsort_loop_)(q + 1, last, depth_limit);
+            last = q;
         }
     }
-    if (r > p)
-    {
-        SORT_OP(insertion_sort_)(A + p, r - p + 1);
-    }
+}
+
+/* CLRS Ch. 7: QUICKSORT(A, p, r) with BlockQuicksort + Heapsort depth guard */
+void SORT_OP(introsort_)(ELEM_TYPE* A, size_t p, size_t r, int depth_limit)
+{
+    if (r <= p) return;
+    SORT_OP(introsort_loop_)(A + p, A + r + 1, depth_limit);
+    SORT_OP(final_insertion_sort_)(A + p, A + r + 1);
 }
 
 void SORT_OP(quicksort_)(ELEM_TYPE* A, size_t n)
 {
     if (n < 2) return;
-    if (n <= 32)
+    if (n <= EALIB_QS_THRESH)
     {
         SORT_OP(insertion_sort_)(A, n);
         return;
     }
     int depth_limit = 2 * fast_log2(n);
-    SORT_OP(introsort_)(A, 0, n - 1, depth_limit);
+    SORT_OP(introsort_loop_)(A, A + n, depth_limit);
+    SORT_OP(final_insertion_sort_)(A, A + n);
 }
 
 /* CLRS Ch. 8.3: RADIX-SORT(A, n) using Counting-Sort byte passes */
@@ -180,6 +301,8 @@ void SORT_OP(radix_sort_)(ELEM_TYPE* A, size_t n)
     free(B);
 }
 
+#undef EALIB_QS_BLOCK
+#undef EALIB_QS_THRESH
 #undef SORT_OP
 #undef SORT_SUFFIX
 #undef ELEM_TYPE
