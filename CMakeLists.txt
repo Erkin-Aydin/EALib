@@ -15,8 +15,8 @@ include_directories(inc)
 file(GLOB_RECURSE EALIB_SOURCES "src/*.c")
 add_library(EAlib STATIC ${EALIB_SOURCES})
 
-# Link OpenMP to the library
-target_link_libraries(EAlib PUBLIC OpenMP::OpenMP_C)
+# Link OpenMP and libm to the library
+target_link_libraries(EAlib PUBLIC OpenMP::OpenMP_C m)
 
 # Benchmarks (with post-timing STL verification)
 add_executable(test_sort test/test_sort.cpp)
@@ -41,6 +41,14 @@ target_link_libraries(test_correctness EAlib m)
 add_executable(test_verify_std test/test_verify_std.cpp)
 target_link_libraries(test_verify_std EAlib)
 
+add_executable(test_viz test/test_viz.c)
+target_link_libraries(test_viz EAlib)
+
+add_executable(test_viz_cpp test/test_viz_cpp.cpp)
+target_link_libraries(test_viz_cpp EAlib)
+
 enable_testing()
 add_test(NAME correctness COMMAND test_correctness)
 add_test(NAME verify_std COMMAND test_verify_std)
+add_test(NAME viz_c COMMAND test_viz)
+add_test(NAME viz_cpp COMMAND test_viz_cpp)

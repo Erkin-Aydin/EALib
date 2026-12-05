@@ -50,6 +50,31 @@ After building, you can run the generated benchmark the implementations directly
     ./test_sort
     ```
 
+## Visualization Library (`inc/viz.h`)
+
+EALib includes a zero-dependency pure-C11 visualization module (`inc/viz.h`) for plotting **1D, 2D, 3D, and arbitrary $N$-D ($>3$D)** datasets directly from C arrays, EALib dynamic tables/records (via C11 `_Generic` dispatch), and mathematical callbacks (explicit curves, parametric curves/surfaces, heatmaps, and $N$-D scalar/vector fields).
+
+### Backends & View Modes
+*   **Interactive HTML5/Canvas (`ea_plot_save_html`)**: Generates a completely self-contained offline HTML file with zoom/pan, 3D orbit, hover $N$-D tooltips, live axis/channel remapping (`X`, `Y`, `Z`, `Color`, `Size`, `Opacity`), automatic interactive **slice & animation sliders** for $>3$D dimensions, Light/Dark themes, and PNG export.
+*   **Vector SVG (`ea_plot_save_svg`)**: Publication-ready standalone SVG directly from C, including 3D camera projection with Painter's-algorithm depth sorting, Parallel Coordinates, Scatter-Plot Matrix (SPLOM), and pure-C Jacobi PCA (2D/3D).
+*   **CSV Export (`ea_plot_save_csv`)**: Exports any $N$-D multi-series plot to CSV.
+
+### Quick Example
+```c
+#include <math.h>
+#include "viz.h"
+
+int main(void) {
+    EaPlot *plot = ea_plot_create("Trigonometric Curves");
+    ea_plot_add_func(plot, sin, -6.28, 6.28, 300, "sin(x)");
+    ea_plot_add_func(plot, cos, -6.28, 6.28, 300, "cos(x)");
+    ea_plot_save_html(plot, "curves.html");
+    ea_plot_save_svg(plot, "curves.svg");
+    ea_plot_free(&plot);
+    return 0;
+}
+```
+
 ## Linking EALib to Your Own Projects
 
-To use EALib in your own C or C++ projects, link the generated `libEAlib.a` static library and ensure you include the `inc/` directory in your compiler's include path. If you are utilizing the OpenMP-accelerated functions, remember to link OpenMP (`-fopenmp`) in your project as well.
+To use EALib in your own C or C++ projects, link the generated `libEAlib.a` static library (along with `-lm` and `-fopenmp`) and ensure you include the `inc/` directory in your compiler's include path.
