@@ -107,12 +107,17 @@ static inline ELEM_TYPE* SORT_OP(median3_)(ELEM_TYPE* a, ELEM_TYPE* b, ELEM_TYPE
 static ELEM_TYPE* SORT_OP(block_partition_)(ELEM_TYPE* first, ELEM_TYPE* last)
 {
     size_t n = (size_t)(last - first);
-    size_t s2 = n >> 1;
+    size_t s2 = n >> 1; //to take the middle index
     ELEM_TYPE* pivot_ptr;
 
     if (n > 128)
     {
-        /* Tukey's Ninther (median of 3 medians-of-3) for balanced splits */
+        /* Tukey's Ninther (median of 3 medians-of-3) for balanced splits
+            Tukey's Ninther is a statistical estimator ıntroduced by John Tukey in 1978.
+            It approximates median of a large number of values: It first divides the values into
+            three parts and finds the median of each part. Later, the median of these three medians
+            is taken as median. In this implementation, median-of-3 medians is used for each part too.
+        */
         size_t s4 = n >> 2;
         ELEM_TYPE* m1 = SORT_OP(median3_)(first, first + s4, first + s2);
         ELEM_TYPE* m2 = SORT_OP(median3_)(first + 1, first + s2 - 1, last - 2);
@@ -124,7 +129,7 @@ static ELEM_TYPE* SORT_OP(block_partition_)(ELEM_TYPE* first, ELEM_TYPE* last)
         pivot_ptr = SORT_OP(median3_)(first, first + s2, last - 1);
     }
 
-    SORT_OP(sort_swap_)(first, pivot_ptr);
+    SORT_OP(sort_swap_)(first, pivot_ptr); //taking pivot out of range
     /* Hold only the scalar pivot key in a register during partitioning */
     __typeof__(KEY_OF(*first)) pivot_key = KEY_OF(*first);
 
